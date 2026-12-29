@@ -1,0 +1,9 @@
+{
+  "name": "Speedball 2",
+  "short_name": "Speedball 2",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#0d1318",
+  "theme_color": "#0d1318",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

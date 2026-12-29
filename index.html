@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Speedball 2 player</title>
+<meta name="claude:search" content="A touch-screen player for the Amiga game Speedball 2: Brutal Deluxe, for Safari on iPhone and iPad. A person picks their own disk file, chooses Classic, HD or Enhanced graphics and plays full screen with a thumb stick and a fire button, a controller or a keyboard. Steel arena poster with a chrome ball. Also known as: Bitmap Brothers sports game, retro future sport. No game is included.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1318">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Speedball 2"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--night:#0d1318;--plate:#1d2932;--steel:#9fb4c0;--bone:#eef3f5;--hot:#ff5a2b;--line:#2f404c}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--night);overscroll-behavior:none}
+body{color:var(--bone);font:500 16px/1.5 "Chakra Petch",ui-rounded,system-ui,sans-serif}
+[hidden]{display:none!important}
+button{font:inherit;font-weight:700;color:inherit;border:0;border-radius:6px;min-height:48px;padding:11px 18px;cursor:pointer;touch-action:manipulation;background:var(--plate)}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--bone);outline-offset:3px}
+button:disabled{opacity:.6;cursor:default}
+.main{background:var(--hot);color:#230a02}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+a{color:#ff8f6b}
+
+#setup{min-height:100%;display:grid;grid-template-rows:minmax(220px,40vh) auto}
+#poster{position:relative;overflow:hidden;background:#070b0e}
+#poster svg{position:absolute;inset:0;width:100%;height:100%}
+#poster h1{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:14px;margin:0;font-size:clamp(36px,11vw,54px);line-height:1;text-shadow:0 2px 0 #070b0e}
+#files{padding:20px max(20px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));max-width:640px;width:100%}
+#files p{margin:0 0 14px}
+#play{width:100%;font-size:19px;min-height:58px}
+#problem{background:#5a1d10;border-radius:6px;padding:12px 14px}
+#gameState{color:var(--steel);text-align:center;min-height:1.5em;margin-top:10px!important;overflow-wrap:anywhere}
+.looks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 8px}
+.looks button{padding:8px 4px}
+.looks [aria-pressed=true]{background:var(--bone);color:#10181d}
+.lookNote{color:var(--steel);font-size:14px;min-height:2.9em}
+details{border-top:1px solid var(--line);font-size:15px}summary{color:var(--steel);padding:12px 0;cursor:pointer}
+details p{color:var(--steel)}
+
+#least{position:absolute;top:0;width:0;height:100vh;height:100svh;visibility:hidden;pointer-events:none}
+#game{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#gamebox{position:absolute;left:0;top:0;width:360px;height:288px;opacity:0;pointer-events:none;overflow:hidden}
+#gamebox .ejs_virtualGamepad_parent,#gamebox .ejs_menu_bar,#gamebox .ejs_virtualGamepad_open,#gamebox .ejs_context_menu{display:none!important}
+#gamebox .ejs_canvas{width:360px!important;height:288px!important}
+#screen{position:absolute;display:block;background:#000}
+.zone{position:absolute;top:0;bottom:0;touch-action:none}#stick{left:0;width:50%}#fire{right:0;width:50%}
+#ring{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border:2px solid #fff4;border-radius:50%;pointer-events:none}
+#ring::after{content:"";position:absolute;left:33px;top:33px;width:42px;height:42px;border-radius:50%;background:#fff5;transform:translate(var(--x,0),var(--y,0))}
+#steer{position:absolute;left:0;right:0;bottom:22%;text-align:center;font-size:14px;color:var(--steel);pointer-events:none;padding:0 20px;text-shadow:0 1px 3px #000}
+#a{position:absolute;width:112px;height:112px;border-radius:50%;padding:0;font-size:22px;background:#ff5a2bcc;color:#230a02;display:grid;place-items:center;font-weight:700;pointer-events:none;right:calc(50% - 56px);top:62%}
+#a.on{background:#ffb199;transform:scale(.95)}
+#bar{position:absolute;display:flex;gap:8px;z-index:3;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom))}
+#bar button{min-height:44px;padding:6px 14px;font-size:14px;background:#1d2932cc}
+@media(orientation:landscape){
+ #a{width:92px;height:92px;font-size:19px;top:auto;bottom:max(20px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));opacity:.72}
+ #bar{bottom:auto;top:8px;right:max(8px,env(safe-area-inset-right));flex-direction:column}
+ #bar button{opacity:.8;min-width:84px;padding:6px 8px}
+ #steer{right:auto;left:env(safe-area-inset-left);width:130px;padding:0 8px;bottom:12%}
+ #setup{grid-template:auto / 1fr 1.15fr}#poster{min-height:100vh}#files{align-self:center}}
+#game.keys #a,#game.keys #ring,#game.keys #steer{display:none}
+#wait{position:absolute;inset:0;background:#000;z-index:4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
+#wait i{display:block;width:180px;height:6px;border-radius:3px;background:var(--plate);overflow:hidden}#wait i::after{content:"";display:block;height:100%;width:calc(var(--done,0)*100%);background:var(--hot)}
+
+#menu{position:fixed;inset:0;background:#05090ce6;z-index:5;overflow:auto;display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+#menu>div{width:min(360px,100%);display:grid;gap:9px;grid-template-columns:1fr 1fr}
+#menu h2{margin:0;font-size:28px;line-height:1.1;grid-column:1/-1}
+#menu .wide,#menu .looks,#menu .lookNote{grid-column:1/-1;margin:0}
+#menu button{padding:8px;min-height:46px;font-size:15px;line-height:1.2}
+#note{grid-column:1/-1;margin:0;min-height:1.5em;color:var(--steel);font-size:14px;text-align:center}
+@media(orientation:landscape){#menu>div{width:min(720px,100%);grid-template-columns:repeat(4,1fr)}#menu h2{grid-column:1/3;align-self:center}#menu #resume{grid-column:3/-1}#menu .lookNote{min-height:0}#menu button{min-height:44px}}
+</style>
+</head>
+<body>
+<main id="setup">
+  <div id="poster">
+    <svg viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="f" x2="0" y2="1"><stop stop-color="#1a2a35"/><stop offset="1" stop-color="#3d5767"/></linearGradient>
+        <linearGradient id="w" x2="0" y2="1"><stop stop-color="#5d7685"/><stop offset=".5" stop-color="#2b3b46"/><stop offset="1" stop-color="#121a20"/></linearGradient>
+        <radialGradient id="b" cx=".36" cy=".28" r=".8"><stop stop-color="#fff"/><stop offset=".22" stop-color="#cfdbe1"/><stop offset=".55" stop-color="#6b7f8b"/><stop offset=".8" stop-color="#1d2a33"/><stop offset="1" stop-color="#8fa4b0"/></radialGradient>
+        <radialGradient id="l"><stop stop-color="#dff1ff" stop-opacity=".75"/><stop offset="1" stop-color="#dff1ff" stop-opacity="0"/></radialGradient>
+        <linearGradient id="h" x1="0" x2="1"><stop stop-color="#ff5a2b" stop-opacity="0"/><stop offset="1" stop-color="#ff5a2b"/></linearGradient>
+      </defs>
+      <rect width="400" height="320" fill="#0a1015"/>
+      <path fill="url(#w)" d="M0 0h400v96l-60 24H60L0 96z"/>
+      <path fill="#0a1015" d="M150 118V62q50-34 100 0v56z"/><path fill="none" stroke="#8fa4b0" stroke-width="5" d="M150 118V62q50-34 100 0v56"/>
+      <g fill="#ffe9b0"><circle cx="70" cy="34" r="5"/><circle cx="92" cy="30" r="5"/><circle cx="114" cy="27" r="5"/><circle cx="286" cy="27" r="5"/><circle cx="308" cy="30" r="5"/><circle cx="330" cy="34" r="5"/></g>
+      <ellipse cx="92" cy="32" rx="80" ry="50" fill="url(#l)"/><ellipse cx="308" cy="32" rx="80" ry="50" fill="url(#l)"/>
+      <path fill="url(#f)" d="M60 120h280l170 200H-110z"/>
+      <g stroke="#14212a" stroke-width="2.5"><path d="M200 120v200M130 120L20 320M270 120l110 200M36 148h328M-6 196h412M-60 262h520"/></g>
+      <g fill="#a9bcc7"><circle cx="196" cy="156" r="1.6"/><circle cx="204" cy="156" r="1.6"/><circle cx="195" cy="206" r="2"/><circle cx="205" cy="206" r="2"/><circle cx="104" cy="190" r="2"/><circle cx="296" cy="190" r="2"/><circle cx="70" cy="254" r="2.4"/><circle cx="330" cy="254" r="2.4"/></g>
+      <path fill="url(#h)" d="M20 86L262 146l-22 58z"/>
+      <ellipse cx="282" cy="226" rx="50" ry="13" fill="#070b0e" opacity=".55"/>
+      <circle cx="268" cy="170" r="47" fill="url(#b)"/><path fill="none" stroke="#16222a" stroke-width="3" opacity=".7" d="M224 184q44 22 89-3"/><ellipse cx="250" cy="148" rx="13" ry="8" fill="#fff" transform="rotate(-32 250 148)"/>
+    </svg>
+    <h1>Speedball 2</h1>
+  </div>
+  <section id="files">
+    <p id="hint">Pick your Speedball 2 disk once: the .zip or an .adf. This page remembers it and opens on Start.</p>
+    <p id="problem" role="alert" hidden></p>
+    <div class="looks" role="group" aria-label="Graphics"><button data-look="classic">Classic</button><button data-look="hd">HD</button><button data-look="enhanced">Enhanced</button></div>
+    <p class="lookNote"></p>
+    <button id="play" class="main">Choose game file</button>
+    <input type="file" id="gameFile" tabindex="-1" aria-hidden="true">
+    <p id="gameState" role="status"></p>
+    <details id="home"><summary>Play with the whole screen</summary><p>In Safari tap Share, then Add to Home Screen, and open it from there: no address bar, and the game fills the phone. Turn the phone sideways for the biggest picture. Choose your file once more there, as the Home Screen keeps its own copy.</p></details>
+    <details><summary>Controls and files</summary>
+      <p>Slide your left thumb anywhere on the left half to run. Tap the right half for Fire: throw, tackle, or choose in the menus. Controllers work, and a second one is player 2. On a keyboard use the arrows and Z or Space, and Escape to pause.</p>
+      <p>From the gym, move to ESC and press Fire to go on. Save my place, under Pause, keeps your league or cup.</p>
+      <p><button id="change">Change game file</button></p></details>
+    <details><summary>Open source software</summary><p>Runs on <a href="https://github.com/EmulatorJS/EmulatorJS">EmulatorJS</a> 4.2.3 (GPL-3.0) and the <a href="https://github.com/EmulatorJS/libretro-uae">PUAE core</a> (GPL-2.0) with its built-in AROS ROM. The HD picture comes from <a href="https://github.com/asifsatt/xenon2-ios-web">the Xenon 2 web player</a> (GPL-3.0). No game is included, and yours stays on this device. Speedball 2 belongs to its owners; this page is not connected with them.</p></details>
+  </section>
+</main>
+
+<div id="least"></div>
+<div id="game" hidden>
+  <div id="gamebox"></div>
+  <canvas id="screen" width="320" height="200" aria-label="The game"></canvas>
+  <div id="stick" class="zone"><div id="ring" hidden></div><span id="steer">Slide your thumb on this side to run</span></div>
+  <div id="fire" class="zone"><div id="a">Fire</div></div>
+  <div id="bar"><button id="look" aria-label="Graphics: change">HD</button><button id="pause">Pause</button></div>
+  <div id="wait" role="status"><span id="waitText">Loading the Amiga</span><i id="done"></i></div>
+</div>
+
+<div id="menu" hidden><div>
+  <h2>Paused</h2>
+  <button id="resume" class="main wide">Resume</button>
+  <div class="looks" role="group" aria-label="Graphics"><button data-look="classic">Classic</button><button data-look="hd">HD</button><button data-look="enhanced">Enhanced</button></div>
+  <p class="lookNote"></p>
+  <button id="motion"></button>
+  <button id="fill"></button>
+  <button id="energy"></button>
+  <button id="money"></button>
+  <button id="sound"></button>
+  <button id="save">Save my place</button>
+  <button id="load">Go to saved place</button>
+  <button id="restart">Main menu</button>
+  <p id="note" role="status"></p>
+</div></div>
+
+<script src="files.js"></script>
+<script src="screen.js"></script>
+<script src="motion.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
