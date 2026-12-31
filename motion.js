@@ -168,7 +168,7 @@ const Motion = (() => {
       }
       return out;
     }
-    return { frame, take, compose, forget, active: () => !!now, place: (picture) => panel(picture) ? [word(CAMERA_X), word(CAMERA_Y)] : null, camera: (phase) => now ? [now.x + Math.round((then.x - now.x) * phase), now.y + Math.round((then.y - now.y) * phase)] : [0, 0], lost: () => { states = []; now = null; } };
+    return { panel, frame, take, compose, forget, active: () => !!now, place: (picture) => panel(picture) ? [word(CAMERA_X), word(CAMERA_Y)] : null, camera: (phase) => now ? [now.x + Math.round((then.x - now.x) * phase), now.y + Math.round((then.y - now.y) * phase)] : [0, 0], lost: () => { states = []; now = null; } };
   }
   return { create, W, H, VIEW };
 })();

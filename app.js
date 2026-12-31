@@ -26,6 +26,8 @@ const App = (() => {
   let smooth = setting("motion") !== "off", fill = setting("fill") === "on", sound = setting("sound") !== "off";
   const REACH = [18, 24, 34], STEER = ["quick", "normal", "steady"];
   let steer = REACH[setting("steer") ?? 1] ? +(setting("steer") ?? 1) : 1;
+  const ASSIST = ["off", "steer", "run"], HELP = { off: "off", steer: "steer", run: "steer and run" };
+  let assist = ASSIST.includes(setting("assist")) ? setting("assist") : "run";
   let energy = setting("energy") === "on", money = setting("money") === "on";
   function labels() {
     for (const b of document.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", b.dataset.look === look);
@@ -35,6 +37,7 @@ const App = (() => {
     $("motion").disabled = look === "classic";
     $("fill").textContent = "Picture: " + (fill ? "stretched to fill" : "true shape");
     $("steering").textContent = "Steering: " + STEER[steer];
+    $("assist").textContent = "Ball help: " + HELP[assist];
     $("energy").textContent = "Energy: " + (energy ? "unlimited" : "normal");
     $("money").textContent = "Money: " + (money ? "unlimited" : "normal");
     $("sound").textContent = "Sound: " + (sound ? "on" : "off");
@@ -77,7 +80,7 @@ const App = (() => {
   const gpu = Screen.create(canvas, true, () => { dirty = true; });
   if (!gpu) { const plain = canvas.cloneNode(); canvas.replaceWith(plain); canvas = plain; }
   const paint = gpu ? null : canvas.getContext("2d", { alpha: false });
-  const motion = Motion.create(read);
+  const motion = Motion.create(read), help = Help.create(read);
   const raw = new Uint8Array(W * H * 4), rows = new Uint32Array(raw.buffer), picture = new Uint32Array(W * H);
   let gl = null, seen = -1, period = 2, last = 0, began = 0, moving = false;
   function grab() {
@@ -99,6 +102,7 @@ const App = (() => {
     const skipped = n - seen;
     seen = n;
     if (!(n % 8)) { if (locate(now)) change(); }
+    if (!(n & 1) && base >= 0) help.watch(BITS.indexOf(sent[0] & 15));
     if (look === "classic" || !smooth || base < 0) { moving = false; return grab(); }
     if (skipped > 2 || skipped < 0) motion.lost();
     if (motion.frame()) {
@@ -213,7 +217,13 @@ const App = (() => {
   function send() {
     if (!app.ready || app.paused) return;
     const now = performance.now();
-    [held.stick | held.a | held.keys | pads[0], pads[1]].forEach((want, port) => {
+    let stick = held.stick;
+    // The thumb may be helped to the ball, in a match only. Keys and controllers are left alone.
+    if (assist !== "off" && base >= 0 && app.ready && !app.paused && !held.keys && !pads[0] && !$("game").classList.contains("keys") && motion.panel(picture)) {
+      const way = help.aim(BITS.indexOf(stick), assist === "run");
+      stick = way < 0 ? 0 : BITS[way];
+    }
+    [stick | held.a | held.keys | pads[0], pads[1]].forEach((want, port) => {
       if ((want & 3) === 3) want &= ~3;
       if ((want & 12) === 12) want &= ~12;
       for (const [bit, input] of INPUTS) {
@@ -229,9 +239,10 @@ const App = (() => {
     });
   }
   const letGo = () => { held.stick = held.a = held.keys = 0; };
+  const BITS = [RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFTWARD, LEFTWARD, LEFTWARD | UP, UP, UP | RIGHT];
   function ways(x, y, dead) {
     if (Math.hypot(x, y) < dead) return 0;
-    return [RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFTWARD, LEFTWARD, LEFTWARD | UP, UP, UP | RIGHT][Math.round(Math.atan2(y, x) / (Math.PI / 4)) & 7];
+    return BITS[Math.round(Math.atan2(y, x) / (Math.PI / 4)) & 7];
   }
   setInterval(() => {
     let i = 0;
@@ -249,11 +260,10 @@ const App = (() => {
     // In CSS pixels. The stick starts wherever the thumb lands. DEAD: how far it moves to count.
     // reach: past this the stick comes along behind it. TURN: pulled back this far, it is a turn round.
     const zone = $("stick"), ring = $("ring"), DEAD = 7, TURN = 11, DEGREE = Math.PI / 180, STICKY = 3 * DEGREE;
-    // Diagonals are the hard ones to hit with a thumb: they get 56 degrees each, up, down, left and right 34.
-    const half = (w) => (w & 1 ? 28 : 17) * DEGREE;
+    // The game's eight directions. Diagonals are harder to hit with a thumb: 50 degrees each, the others 40.
+    const half = (w) => (w & 1 ? 25 : 20) * DEGREE;
     let finger = null, cx = 0, cy = 0, way = -1, fx = 0, fy = 0;
     $("steer").hidden = setting("steered") === "yes";
-    const BITS = [RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFTWARD, LEFTWARD, LEFTWARD | UP, UP, UP | RIGHT];
     const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
     const place = (x, y) => { const b = zone.getBoundingClientRect(); ring.style.left = x - b.left + "px"; ring.style.top = y - b.top + "px"; };
     // The knob shows the direction the game is given, not the thumb's exact place.
@@ -364,6 +374,7 @@ const App = (() => {
   toggle("motion", () => { smooth = !smooth; setting("motion", smooth ? "on" : "off"); });
   toggle("fill", () => { fill = !fill; setting("fill", fill ? "on" : "off"); fit(); });
   toggle("steering", () => { steer = (steer + 1) % 3; setting("steer", steer); });
+  toggle("assist", () => { assist = ASSIST[(ASSIST.indexOf(assist) + 2) % 3]; setting("assist", assist); });
   toggle("energy", () => { energy = !energy; setting("energy", energy ? "on" : "off"); if (base >= 0) change(); });
   toggle("money", () => { money = !money; setting("money", money ? "on" : "off"); if (base >= 0) change(); });
   toggle("sound", () => { sound = !sound; setting("sound", sound ? "on" : "off"); });
