@@ -248,7 +248,9 @@ const App = (() => {
   {
     // In CSS pixels. The stick starts wherever the thumb lands. DEAD: how far it moves to count.
     // reach: past this the stick comes along behind it. TURN: pulled back this far, it is a turn round.
-    const zone = $("stick"), ring = $("ring"), DEAD = 7, TURN = 11, STICKY = 7 * Math.PI / 180;
+    const zone = $("stick"), ring = $("ring"), DEAD = 7, TURN = 11, DEGREE = Math.PI / 180, STICKY = 3 * DEGREE;
+    // Diagonals are the hard ones to hit with a thumb: they get 56 degrees each, up, down, left and right 34.
+    const half = (w) => (w & 1 ? 28 : 17) * DEGREE;
     let finger = null, cx = 0, cy = 0, way = -1, fx = 0, fy = 0;
     $("steer").hidden = setting("steered") === "yes";
     const BITS = [RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFTWARD, LEFTWARD, LEFTWARD | UP, UP, UP | RIGHT];
@@ -277,7 +279,10 @@ const App = (() => {
       else {
         // A direction is kept until the thumb is clearly in the next one, so a wobble on the line changes nothing.
         const angle = Math.atan2(y, x);
-        if (way < 0 || apart(angle, way * Math.PI / 4) > Math.PI / 8 + STICKY) way = Math.round(angle / (Math.PI / 4)) & 7;
+        if (way < 0 || apart(angle, way * Math.PI / 4) > half(way) + STICKY) {
+          const straight = Math.round(angle / (Math.PI / 2)) * 2 & 7;
+          way = apart(angle, straight * Math.PI / 4) <= half(straight) ? straight : Math.floor(angle / (Math.PI / 2)) * 2 + 1 & 7;
+        }
       }
       if (way !== was) { fx = px; fy = py; }
       held.stick = way < 0 ? 0 : BITS[way];
