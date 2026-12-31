@@ -212,17 +212,21 @@ const App = (() => {
 
   // ---- the controls: bits in, the emulator's joystick out
   const UP = 1, DOWN = 2, LEFTWARD = 4, RIGHT = 8, FIRE = 16, INPUTS = [[FIRE, 0], [UP, 4], [DOWN, 5], [LEFTWARD, 6], [RIGHT, 7]];
-  const held = { stick: 0, a: 0, keys: 0 }, pads = [0, 0], sent = [0, 0], since = [{}, {}];
+  const held = { stick: 0, a: 0, keys: 0 }, pads = [0, 0], sent = [0, 0], since = [{}, {}], throwing = { fire: false, from: -1, way: -1, until: 0 };
   const KEYS = { ArrowUp: UP, ArrowDown: DOWN, ArrowLeft: LEFTWARD, ArrowRight: RIGHT, KeyW: UP, KeyS: DOWN, KeyA: LEFTWARD, KeyD: RIGHT, KeyZ: FIRE, KeyX: FIRE, Space: FIRE, Enter: FIRE };
   function send() {
     if (!app.ready || app.paused) return;
     const now = performance.now();
     let stick = held.stick;
-    // The thumb may be helped to the ball, in a match only. Keys and controllers are left alone.
+    // The thumb may be helped, in a match only. Keys and controllers are left alone.
     if (assist !== "off" && base >= 0 && app.ready && !app.paused && !held.keys && !pads[0] && !$("game").classList.contains("keys") && motion.panel(picture)) {
-      const way = help.aim(BITS.indexOf(stick), assist === "run");
-      stick = way < 0 ? 0 : BITS[way];
+      // A throw takes its direction as Fire is pressed: that is settled first, and kept while it is thrown.
+      const way = BITS.indexOf(stick), pressed = held.a && !throwing.fire;
+      if (pressed) { throwing.from = way; throwing.way = help.pass(way); throwing.until = throwing.way === way ? 0 : now + 220; }
+      const to = now < throwing.until && way === throwing.from ? throwing.way : help.aim(way, assist === "run");
+      stick = to < 0 ? 0 : BITS[to];
     }
+    throwing.fire = !!held.a;
     [stick | held.a | held.keys | pads[0], pads[1]].forEach((want, port) => {
       if ((want & 3) === 3) want &= ~3;
       if ((want & 12) === 12) want &= ~12;
