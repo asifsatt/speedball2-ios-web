@@ -21,6 +21,7 @@ const Motion = (() => {
     const plate = new Uint32Array(PW * PH);           // the pitch with nothing on it, as far as it has been seen
     const picture = new Uint32Array(W * H), ground = new Uint32Array(W * H), out = new Uint32Array(W * H);
     const owner = new Uint8Array(W * VIEW);           // which object a pixel belongs to; 0: the pitch
+    const shade = new Uint8Array(W * VIEW);           // 1: the shadow the game draws under a player
     let states = [], now = null, then = null, before = null, stale = 0;
 
     function state() {
@@ -96,6 +97,28 @@ const Motion = (() => {
           if (c === left || c === right) { ground[i] = c; owner[i] = 0; } else ground[i] = left || right || c;
         }
       }
+      // The shadow is one flat colour. Armour has specks of it too, so it counts only in patches.
+      shade.fill(0);
+      const dark = (i) => (picture[i] & 0xffffff) === 0x666644, clear = (i) => !owner[i] || dark(i);
+      for (let y = 1; y < VIEW - 1; ++y) for (let x = 1, i = y * W + 1; x < W - 1; ++x, ++i) {
+        if (!owner[i] || !dark(i) || !clear(i - 1) || !clear(i + 1) || !clear(i - W) || !clear(i + W)) continue;
+        for (const j of [i, i - 1, i + 1, i - W, i + W]) if (owner[j] && dark(j)) shade[j] = 1;
+      }
+      // Its corners and thin ends: dark pixels that touch a patch, twice over.
+      for (let pass = 1; pass < 3; ++pass) for (let y = 1; y < VIEW - 1; ++y) for (let x = 1, i = y * W + 1; x < W - 1; ++x, ++i) {
+        if (shade[i] || !owner[i] || !dark(i)) continue;
+        for (const j of [i - 1, i + 1, i - W, i + W, i - W - 1, i - W + 1, i + W - 1, i + W + 1]) if (shade[j] && shade[j] <= pass) { shade[i] = pass + 1; break; }
+      }
+      // And its dotted purple edge, where no armour is next to it.
+      const dot = (i) => (picture[i] & 0xffffff) === 0x886666;
+      for (let y = 1; y < VIEW - 1; ++y) for (let x = 1, i = y * W + 1; x < W - 1; ++x, ++i) {
+        if (shade[i] || !owner[i] || !dot(i)) continue;
+        let touches = false, armour = 0;
+        for (const j of [i - 1, i + 1, i - W, i + W]) if (owner[j] && !shade[j] && !dot(j)) ++armour;
+        if (armour > 0) continue;
+        for (const j of [i - 1, i + 1, i - W, i + W, i - W - 1, i - W + 1, i + W - 1, i + W + 1]) if (shade[j] && shade[j] < 4) { touches = true; break; }
+        if (touches) shade[i] = 4;
+      }
       now = s;
       then = next;
       const to = new Map(next.list.map((o) => [o.a, o]));
@@ -115,8 +138,9 @@ const Motion = (() => {
     }
 
     // The picture `phase` (0 to 1) of the way to the next redraw. Things that move over
-    // the pitch are marked in the alpha byte (128; the pitch is 255), for the Enhanced look.
-    function compose(phase) {
+    // the pitch are marked in the alpha byte (128; the pitch is 255). For the Enhanced look (`lit`) their shadows are
+    // left out and marked (200) instead, as it draws its own there.
+    function compose(phase, lit) {
       if (!now) return picture;
       const cx = Math.round((then.x - now.x) * phase), cy = Math.round((then.y - now.y) * phase);
       const edgeY = cy ? common(cy < 0 ? 0 : (VIEW - 1) * W, 1, W) : 0, edgeX = cx ? common(cx < 0 ? 0 : W - 1, W, VIEW) : 0;
@@ -138,7 +162,7 @@ const Motion = (() => {
           const sy = Math.max(y0, Math.min(y1 - 1, y - dy)) * W;
           for (let x = Math.max(0, fx), i = y * W + x; x < Math.min(W, tx); ++x, ++i) {
             const s = sy + Math.max(x0, Math.min(x1 - 1, x - dx));
-            if (owner[s] === n + 1) out[i] = picture[s] & 0xffffff | 0x80000000;
+            if (owner[s] === n + 1) out[i] = lit && shade[s] ? (out[i] >>> 24 === 128 ? out[i] : out[i] & 0xffffff | 0xc8000000) : picture[s] & 0xffffff | 0x80000000;
           }
         }
       }

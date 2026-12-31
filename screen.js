@@ -60,8 +60,7 @@ void main() {
   color = vec4(vec3(to) / 255.0, 1.0);
 }`;
 
-  // Enhanced, first part: what glows, blurred, at the game's size. The alpha channel
-  // blurs where the players are (motion.js marks them), for their shadows.
+  // Enhanced, first part: what glows, blurred, at the game's size.
   const GLOW = `#version 300 es
 precision highp float;
 uniform sampler2D image;
@@ -76,7 +75,7 @@ void main() {
     float high = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
     float vivid = smoothstep(0.5, 0.9, high) * smoothstep(0.45, 0.85, (high - low) / max(high, 0.001));
     float white = smoothstep(0.80, 1.0, low);
-    color = vec4(c * min(1.0, vivid + 0.45 * white), t.a < 0.75 ? 1.0 : 0.0);
+    color = vec4(c * min(1.0, vivid + 0.45 * white), 1.0);
     return;
   }
   vec4 sum = vec4(0.0);
@@ -94,7 +93,7 @@ void main() {
 precision highp float;
 uniform sampler2D image;   // 4 times the game's size
 uniform sampler2D glow;
-uniform sampler2D small;   // the game's size; alpha: 1 the pitch, less a player or the ball
+uniform sampler2D small;   // the game's size; alpha: 0.5 a player or the ball, 0.78 a shadow, 1 the pitch
 uniform ivec2 size;
 uniform vec3 pitch;        // the camera's place over it, and 1 in a match, 0 in the menus
 out vec4 color;
@@ -102,6 +101,8 @@ const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 const ivec2 NEAR[12] = ivec2[12](ivec2(3, 0), ivec2(1, 3), ivec2(-2, 3), ivec2(-3, 0), ivec2(-1, -3), ivec2(2, -3),
   ivec2(5, 3), ivec2(0, 6), ivec2(-5, 3), ivec2(-5, -3), ivec2(0, -6), ivec2(5, -3));
 vec3 at(ivec2 p) { return texelFetch(image, clamp(p, ivec2(0), size - 1), 0).rgb; }
+float shadow(ivec2 p) { float a = texelFetch(small, clamp(p, ivec2(0), size / 4 - 1), 0).a; return a > 0.65 && a < 0.9 ? 1.0 : 0.0; }
+float who(ivec2 p) { return texelFetch(small, clamp(p, ivec2(0), size / 4 - 1), 0).a < 0.6 ? 1.0 : 0.0; }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   p.y = size.y - 1 - p.y;
@@ -117,31 +118,38 @@ void main() {
   vec3 s = sum / total;
   vec2 uv = (vec2(p) + 0.5) / vec2(size);
   bool field = pitch.z > 0.5 && p.y < 184 * 4;
-  bool thing = field && texelFetch(small, clamp(p / 4, ivec2(0), size / 4 - 1), 0).a < 0.75;
+  // How much of a player is here: 0 to 1 without steps. body: well inside the outline.
+  vec2 q = (vec2(p) + 0.5) / 4.0 - 0.5, part = fract(q);
+  ivec2 o = ivec2(floor(q));
+  float near = field ? mix(mix(who(o), who(o + ivec2(1, 0)), part.x), mix(who(o + ivec2(0, 1)), who(o + ivec2(1, 1)), part.x), part.y) : 0.0;
+  float body = smoothstep(0.55, 1.0, near);
+  // The game's own shadow, with a clean edge. Next to a player: how much of what isn't the player is shadow.
+  float under = field ? mix(mix(shadow(o), shadow(o + ivec2(1, 0)), part.x), mix(shadow(o + ivec2(0, 1)), shadow(o + ivec2(1, 1)), part.x), part.y) : 0.0;
+  under = smoothstep(0.3, 0.7, under / max(1.0 - near, 0.02));
+  float beside = 0.0;                          // 1 on the pitch within a pixel of a player
+  if (field) { ivec2 c = p / 4; for (int i = 0; i < 9; ++i) beside = max(beside, who(c + ivec2(i % 3 - 1, i / 3 - 1))); }
   vec4 light = texture(glow, uv);
   // Light from the top left on what the shading says is raised: strongest on armour.
   float slope = dot(at(p + ivec2(3, 3)) - at(p - ivec2(3, 3)), LUMA), lit = dot(s, LUMA);
-  s *= 1.0 + clamp(slope, -0.35, 0.35) * (thing ? 0.75 : 0.45) * smoothstep(0.04, 0.25, lit);
+  // Not across a player's outline, where it would draw a ring.
+  s *= 1.0 + clamp(slope, -0.35, 0.35) * mix(0.45 * (1.0 - beside), 0.5, body) * smoothstep(0.04, 0.25, lit);
   // More contrast, then more colour where there is some.
   s = clamp(s, 0.0, 1.2);
-  s = mix(s, s * s * (3.0 - 2.0 * min(s, vec3(1.0))), thing ? 0.75 : 0.55);
+  s = mix(s, s * s * (3.0 - 2.0 * min(s, vec3(1.0))), 0.55);
   lit = dot(s, LUMA);
   float high = max(s.r, max(s.g, s.b)), low = min(s.r, min(s.g, s.b)), much = (high - low) / max(high, 0.001);
-  s = max(vec3(0.0), mix(vec3(lit), s, 1.0 + (field && !thing ? 0.45 : 0.85) * smoothstep(0.03, 0.3, much) * (1.2 - much)));
-  if (field && !thing) {
+  s = max(vec3(0.0), mix(vec3(lit), s, 1.0 + (field ? mix(0.45, 0.8, body) : 0.85) * smoothstep(0.03, 0.3, much) * (1.2 - much)));
+  if (field) {
     // The pitch: deeper steel, floodlights that stay where they are as it scrolls,
-    // brushed metal, and the players' soft shadows, away from the light.
+    // brushed metal, and the shadows. The same light falls on the players.
     vec2 world = pitch.xy + vec2(p) / 4.0;
     vec2 lamp = vec2(cos(world.x * 0.01963), cos(world.y * 0.02182));       // one every 320 x 288
     float pool = 0.5 + 0.25 * (lamp.x + lamp.y);
     float brushed = fract(sin(dot(floor(vec2(world.x * 0.25, world.y * 4.0)), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    s *= mix(vec3(0.62, 0.68, 0.80), vec3(1.06, 1.05, 1.02), pool) * (1.0 + brushed * 0.035);
-    s += vec3(0.05, 0.07, 0.09) * pool * pool;
-    float shade = texture(glow, uv - vec2(3.0, 5.0) / vec2(size / 4)).a;
-    s *= 1.0 - 0.42 * smoothstep(0.05, 0.75, shade);
-  } else if (thing) {
-    s = s * 1.10 + 0.02;
-    s += vec3(0.30, 0.38, 0.45) * smoothstep(0.62, 0.95, lit);              // the shine on armour
+    s *= mix(mix(vec3(0.62, 0.68, 0.80), vec3(1.06, 1.05, 1.02), pool), vec3(1.10), body * 0.8) * (1.0 + brushed * 0.035 * (1.0 - near));
+    s += vec3(0.05, 0.07, 0.09) * pool * pool * (1.0 - body);
+    s *= 1.0 - 0.5 * under * (1.0 - smoothstep(0.2, 0.8, near));
+    s += vec3(0.26, 0.32, 0.38) * smoothstep(0.62, 0.95, lit) * body;       // the shine on armour
   } else {
     s *= mix(vec3(0.94, 1.0, 1.10), vec3(1.08, 1.04, 0.96), smoothstep(0.08, 0.7, lit)) * 1.08;
   }

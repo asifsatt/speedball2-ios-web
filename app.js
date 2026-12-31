@@ -126,7 +126,7 @@ const App = (() => {
       const step = Math.round(phase * 24);
       if (!dirty && step === shown) return;
       shown = step;
-      pixels = motion.compose(phase);
+      pixels = motion.compose(phase, look === "enhanced" && !lighter);
       camera = motion.camera(phase);
       ++app.stats.moved;
     } else if (!dirty) return;
