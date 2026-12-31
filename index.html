@@ -46,18 +46,21 @@ details p{color:var(--steel)}
 #gamebox .ejs_canvas{width:360px!important;height:288px!important}
 #screen{position:absolute;display:block;background:#000}
 .zone{position:absolute;top:0;bottom:0;touch-action:none}#stick{left:0;width:50%}#fire{right:0;width:50%}
-#ring{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border:2px solid #fff4;border-radius:50%;pointer-events:none}
-#ring::after{content:"";position:absolute;left:33px;top:33px;width:42px;height:42px;border-radius:50%;background:#fff5;transform:translate(var(--x,0),var(--y,0))}
-#steer{position:absolute;left:0;right:0;bottom:22%;text-align:center;font-size:14px;color:var(--steel);pointer-events:none;padding:0 20px;text-shadow:0 1px 3px #000}
+#ring{position:absolute;left:50%;top:62%;width:124px;height:124px;margin:-62px 0 0 -62px;border:2px solid #fff3;border-radius:50%;pointer-events:none;opacity:.6}
+#ring::before{content:"";position:absolute;inset:8px;background:conic-gradient(from -8deg,#fff6 16deg,#0000 0 90deg,#fff6 0 106deg,#0000 0 180deg,#fff6 0 196deg,#0000 0 270deg,#fff6 0 286deg,#0000 0);border-radius:50%;-webkit-mask:radial-gradient(#0000 47px,#000 48px);mask:radial-gradient(#0000 47px,#000 48px)}
+#ring::after{content:"";position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:#fff5;transform:translate(var(--x,0),var(--y,0))}
+#ring.on{opacity:1}#ring.on::after{background:#ff5a2bcc}
+#steer{position:absolute;left:0;right:0;top:calc(62% + 74px);text-align:center;font-size:14px;color:var(--steel);pointer-events:none;padding:0 20px;text-shadow:0 1px 3px #000}
 #a{position:absolute;width:112px;height:112px;border-radius:50%;padding:0;font-size:22px;background:#ff5a2bcc;color:#230a02;display:grid;place-items:center;font-weight:700;pointer-events:none;right:calc(50% - 56px);top:62%}
 #a.on{background:#ffb199;transform:scale(.95)}
 #bar{position:absolute;display:flex;gap:8px;z-index:3;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom))}
 #bar button{min-height:44px;padding:6px 14px;font-size:14px;background:#1d2932cc}
 @media(orientation:landscape){
+ #ring{left:calc(max(14px,env(safe-area-inset-left)) + 62px);top:auto;bottom:max(20px,env(safe-area-inset-bottom))}#ring[style*="left: "]{bottom:auto}
  #a{width:92px;height:92px;font-size:19px;top:auto;bottom:max(20px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));opacity:.72}
  #bar{bottom:auto;top:8px;right:max(8px,env(safe-area-inset-right));flex-direction:column}
  #bar button{opacity:.8;min-width:84px;padding:6px 8px}
- #steer{right:auto;left:env(safe-area-inset-left);width:130px;padding:0 8px;bottom:12%}
+ #steer{right:auto;top:auto;left:env(safe-area-inset-left);width:152px;padding:0 8px;bottom:max(152px,calc(env(safe-area-inset-bottom) + 132px))}
  #setup{grid-template:auto / 1fr 1.15fr}#poster{min-height:100vh}#files{align-self:center}}
 #game.keys #a,#game.keys #ring,#game.keys #steer{display:none}
 #wait{position:absolute;inset:0;background:#000;z-index:4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
@@ -107,7 +110,7 @@ details p{color:var(--steel)}
     <p id="gameState" role="status"></p>
     <details id="home"><summary>Play with the whole screen</summary><p>In Safari tap Share, then Add to Home Screen, and open it from there: no address bar, and the game fills the phone. Turn the phone sideways for the biggest picture. Choose your file once more there, as the Home Screen keeps its own copy.</p></details>
     <details><summary>Controls and files</summary>
-      <p>Slide your left thumb anywhere on the left half to run. Tap the right half for Fire: throw, tackle, or choose in the menus. Controllers work, and a second one is player 2. On a keyboard use the arrows and Z or Space, and Escape to pause.</p>
+      <p>Slide your left thumb anywhere on the left half to run; pull it back to turn round. Steering, under Pause, sets how little it has to move. Tap the right half for Fire: throw, tackle, or choose in the menus. Controllers work, and a second one is player 2. On a keyboard use the arrows and Z or Space, and Escape to pause.</p>
       <p>From the gym, move to ESC and press Fire to go on. Save my place, under Pause, keeps your league or cup.</p>
       <p><button id="change">Change game file</button></p></details>
     <details><summary>Open source software</summary><p>Runs on <a href="https://github.com/EmulatorJS/EmulatorJS">EmulatorJS</a> 4.2.3 (GPL-3.0) and the <a href="https://github.com/EmulatorJS/libretro-uae">PUAE core</a> (GPL-2.0) with its built-in AROS ROM. The HD picture comes from <a href="https://github.com/asifsatt/xenon2-ios-web">the Xenon 2 web player</a> (GPL-3.0). No game is included, and yours stays on this device. Speedball 2 belongs to its owners; this page is not connected with them.</p></details>
@@ -118,7 +121,7 @@ details p{color:var(--steel)}
 <div id="game" hidden>
   <div id="gamebox"></div>
   <canvas id="screen" width="320" height="200" aria-label="The game"></canvas>
-  <div id="stick" class="zone"><div id="ring" hidden></div><span id="steer">Slide your thumb on this side to run</span></div>
+  <div id="stick" class="zone"><div id="ring"></div><span id="steer">Slide your thumb on this side to run</span></div>
   <div id="fire" class="zone"><div id="a">Fire</div></div>
   <div id="bar"><button id="look" aria-label="Graphics: change">HD</button><button id="pause">Pause</button></div>
   <div id="wait" role="status"><span id="waitText">Loading the Amiga</span><i id="done"></i></div>
@@ -131,6 +134,7 @@ details p{color:var(--steel)}
   <p class="lookNote"></p>
   <button id="motion"></button>
   <button id="fill"></button>
+  <button id="steering"></button>
   <button id="energy"></button>
   <button id="money"></button>
   <button id="sound"></button>

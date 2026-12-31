@@ -24,6 +24,8 @@ const App = (() => {
   };
   let look = LOOKS.includes(setting("look")) ? setting("look") : "enhanced";
   let smooth = setting("motion") !== "off", fill = setting("fill") === "on", sound = setting("sound") !== "off";
+  const REACH = [18, 24, 34], STEER = ["quick", "normal", "steady"];
+  let steer = REACH[setting("steer") ?? 1] ? +(setting("steer") ?? 1) : 1;
   let energy = setting("energy") === "on", money = setting("money") === "on";
   function labels() {
     for (const b of document.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", b.dataset.look === look);
@@ -32,6 +34,7 @@ const App = (() => {
     $("motion").textContent = "Smooth motion: " + (look === "classic" ? "not in Classic" : smooth ? "on" : "off");
     $("motion").disabled = look === "classic";
     $("fill").textContent = "Picture: " + (fill ? "stretched to fill" : "true shape");
+    $("steering").textContent = "Steering: " + STEER[steer];
     $("energy").textContent = "Energy: " + (energy ? "unlimited" : "normal");
     $("money").textContent = "Money: " + (money ? "unlimited" : "normal");
     $("sound").textContent = "Sound: " + (sound ? "on" : "off");
@@ -215,7 +218,10 @@ const App = (() => {
       if ((want & 12) === 12) want &= ~12;
       for (const [bit, input] of INPUTS) {
         const on = !!(want & bit), was = !!(sent[port] & bit);
-        if (on === was || was && now - since[port][bit] < 90) continue;      // the game looks every other frame: a quick tap still counts
+        // The game looks every other frame, so a quick tap is made long enough to count, and so is the gap
+        // between two of Fire. A turn isn't held up: the old direction goes the moment there is a new one.
+        const wait = now - (since[port][bit] || 0) < (was ? 60 : 45);
+        if (on === was || wait && (bit === FIRE || was && !(want & 15))) continue;
         sent[port] ^= bit;
         since[port][bit] = now;
         app.emu.gameManager.simulateInput(port, input, on ? 1 : 0);
@@ -240,31 +246,59 @@ const App = (() => {
     send();
   }, 8);
   {
-    const zone = $("stick"), ring = $("ring"), REACH = 40, DEAD = 9;
-    let finger = null, cx = 0, cy = 0;
+    // In CSS pixels. The stick starts wherever the thumb lands. DEAD: how far it moves to count.
+    // reach: past this the stick comes along behind it. TURN: pulled back this far, it is a turn round.
+    const zone = $("stick"), ring = $("ring"), DEAD = 7, TURN = 11, STICKY = 7 * Math.PI / 180;
+    let finger = null, cx = 0, cy = 0, way = -1, fx = 0, fy = 0;
     $("steer").hidden = setting("steered") === "yes";
-    const move = (e) => {
-      let x = e.clientX - cx, y = e.clientY - cy;
-      const d = Math.hypot(x, y);
-      // Pushed past its reach, the stick comes along, so turning back is quick.
-      if (d > REACH) { cx += x * (1 - REACH / d); cy += y * (1 - REACH / d); x *= REACH / d; y *= REACH / d; }
-      const b = zone.getBoundingClientRect();
-      Object.assign(ring.style, { left: cx - b.left + "px", top: cy - b.top + "px" });
-      ring.style.setProperty("--x", x + "px");
-      ring.style.setProperty("--y", y + "px");
-      held.stick = ways(x, y, DEAD);
-      if (held.stick && !$("steer").hidden) { $("steer").hidden = true; setting("steered", "yes"); }
-      send();
+    const BITS = [RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFTWARD, LEFTWARD, LEFTWARD | UP, UP, UP | RIGHT];
+    const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const place = (x, y) => { const b = zone.getBoundingClientRect(); ring.style.left = x - b.left + "px"; ring.style.top = y - b.top + "px"; };
+    // The knob shows the direction the game is given, not the thumb's exact place.
+    const knob = () => {
+      ring.classList.toggle("on", finger !== null);
+      ring.style.setProperty("--x", way < 0 ? "0px" : Math.cos(way * Math.PI / 4) * 32 + "px");
+      ring.style.setProperty("--y", way < 0 ? "0px" : Math.sin(way * Math.PI / 4) * 32 + "px");
     };
-    const drop = () => { finger = null; held.stick = 0; ring.hidden = true; send(); };
+    const rest = () => { ring.style.left = ring.style.top = ""; knob(); };
+    const move = (px, py) => {
+      const reach = REACH[steer], was = way;
+      // Back from the furthest point it got to, mostly against the way it was going: a turn round,
+      // wherever the middle is.
+      if (way >= 0) {
+        const a = way * Math.PI / 4, tx = px - fx, ty = py - fy, gone = Math.hypot(tx, ty);
+        if (tx * Math.cos(a) + ty * Math.sin(a) >= 0) { fx = px; fy = py; }
+        else if (gone >= TURN && apart(Math.atan2(ty, tx), a) > 2.1) { cx = px - tx / gone * reach * 0.6; cy = py - ty / gone * reach * 0.6; }
+      }
+      let x = px - cx, y = py - cy;
+      const d = Math.hypot(x, y);
+      if (d > reach) { cx += x * (1 - reach / d); cy += y * (1 - reach / d); x *= reach / d; y *= reach / d; }
+      if (d < (way < 0 ? DEAD : DEAD - 2)) way = -1;
+      else {
+        // A direction is kept until the thumb is clearly in the next one, so a wobble on the line changes nothing.
+        const angle = Math.atan2(y, x);
+        if (way < 0 || apart(angle, way * Math.PI / 4) > Math.PI / 8 + STICKY) way = Math.round(angle / (Math.PI / 4)) & 7;
+      }
+      if (way !== was) { fx = px; fy = py; }
+      held.stick = way < 0 ? 0 : BITS[way];
+      if (held.stick && !$("steer").hidden) { $("steer").hidden = true; setting("steered", "yes"); }
+    };
+    const drop = () => { finger = null; way = -1; held.stick = 0; rest(); send(); };
     zone.addEventListener("pointerdown", (e) => {
       $("game").classList.remove("keys");
-      finger = e.pointerId; cx = e.clientX; cy = e.clientY; ring.hidden = false;
+      finger = e.pointerId; cx = e.clientX; cy = e.clientY; way = -1; held.stick = 0;
       try { zone.setPointerCapture(finger); } catch {}
-      move(e);
+      place(cx, cy); knob(); send();
     });
-    zone.addEventListener("pointermove", (e) => { if (e.pointerId === finger) move(e); });
+    zone.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== finger) return;
+      // Every place the thumb was since the last event, so a fast flick isn't cut short.
+      const all = e.getCoalescedEvents?.() ?? [];
+      for (const p of all.length ? all : [e]) move(p.clientX, p.clientY);
+      place(cx, cy); knob(); send();
+    });
     for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) zone.addEventListener(t, (e) => { if (e.pointerId === finger) drop(); });
+    knob();
     const right = $("fire"), fingers = new Set();
     const fire = () => { held.a = fingers.size ? FIRE : 0; $("a").classList.toggle("on", !!fingers.size); send(); };
     right.addEventListener("pointerdown", (e) => { $("game").classList.remove("keys"); fingers.add(e.pointerId); try { right.setPointerCapture(e.pointerId); } catch {} fire(); });
@@ -324,6 +358,7 @@ const App = (() => {
   $("look").addEventListener("click", () => setLook(LOOKS[(LOOKS.indexOf(look) + 1) % 3]));
   toggle("motion", () => { smooth = !smooth; setting("motion", smooth ? "on" : "off"); });
   toggle("fill", () => { fill = !fill; setting("fill", fill ? "on" : "off"); fit(); });
+  toggle("steering", () => { steer = (steer + 1) % 3; setting("steer", steer); });
   toggle("energy", () => { energy = !energy; setting("energy", energy ? "on" : "off"); if (base >= 0) change(); });
   toggle("money", () => { money = !money; setting("money", money ? "on" : "off"); if (base >= 0) change(); });
   toggle("sound", () => { sound = !sound; setting("sound", sound ? "on" : "off"); });
